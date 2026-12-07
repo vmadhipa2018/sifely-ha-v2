@@ -10,11 +10,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .api import SifelyError, SifelyGatewayRequiredError
 from .const import DOMAIN, OPEN_STATE_LOCKED, OPEN_STATE_UNLOCKED
 from .coordinator import SifelyCoordinator
 from .entity import SifelyLockEntity
+
+# Seconds to wait after a command before asking the gateway for the real state
+STATE_CHECK_DELAY = 5
 
 GATEWAY_MESSAGE = (
     "This lock is not connected to a Sifely gateway, so remote control is unavailable."
@@ -62,16 +66,30 @@ class SifelyLock(SifelyLockEntity, LockEntity):
         }
 
     async def async_lock(self, **kwargs: Any) -> None:
-        await self._send(self.coordinator.client.lock(self._lock_id))
+        await self._send(self.coordinator.client.lock(self._lock_id), OPEN_STATE_LOCKED)
 
     async def async_unlock(self, **kwargs: Any) -> None:
-        await self._send(self.coordinator.client.unlock(self._lock_id))
+        await self._send(self.coordinator.client.unlock(self._lock_id), OPEN_STATE_UNLOCKED)
+        # The lock re-locks itself; check again once auto-lock should have run
+        auto_lock = int(self.lock_data.get("detail", {}).get("autoLockTime") or 0)
+        if auto_lock > 0:
+            self._schedule_state_check(auto_lock + 10)
 
-    async def _send(self, call: Awaitable[None]) -> None:
+    def _schedule_state_check(self, delay: float) -> None:
+        """Re-read this lock's open state after delay seconds (one API call)."""
+
+        async def _check(_now: Any) -> None:
+            await self.coordinator.async_refresh_open_state(self._lock_id)
+
+        self.async_on_remove(async_call_later(self.hass, delay, _check))
+
+    async def _send(self, call: Awaitable[None], assumed_state: int) -> None:
         try:
             await call
         except SifelyGatewayRequiredError as err:
             raise HomeAssistantError(GATEWAY_MESSAGE) from err
         except SifelyError as err:
             raise HomeAssistantError(f"Sifely command failed: {err}") from err
-        await self.coordinator.async_request_refresh()
+        # Show the commanded state now, then confirm it with the gateway
+        self.coordinator.set_open_state(self._lock_id, assumed_state)
+        self._schedule_state_check(STATE_CHECK_DELAY)

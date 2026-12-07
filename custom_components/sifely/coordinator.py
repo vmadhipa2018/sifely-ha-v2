@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Awaitable
 from datetime import timedelta
-from typing import Any, Awaitable, TypeVar
+from typing import Any, TypeVar
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -31,6 +32,7 @@ from .const import (
     DOMAIN,
     EVENT_ACTIVITY,
     LIST_INTERVAL,
+    MANUAL_REFRESH_COOLDOWN,
     PASSCODE_FIELDS,
     PASSCODE_INTERVAL,
     RECORD_FIELDS,
@@ -77,6 +79,43 @@ class SifelyCoordinator(DataUpdateCoordinator[dict[int, dict[str, Any]]]):
 
     def lock_ids(self) -> list[int]:
         return [int(lock["lockId"]) for lock in self._locks]
+
+    # ── Manual refresh ──────────────────────────────────────────────────────
+
+    def manual_refresh_wait(self) -> int:
+        """Seconds until another manual refresh is allowed (0 = now)."""
+        last = self._last_run.get("manual")
+        if last is None:
+            return 0
+        return max(0, int(MANUAL_REFRESH_COOLDOWN - (time.monotonic() - last)))
+
+    async def async_force_refresh(self) -> None:
+        """Make every category due, then poll now.
+
+        Costs one lock-list call plus detail, records and passcodes per lock
+        (and open state for gateway locks). Regular schedules restart from now.
+        """
+        self._last_run = {"manual": time.monotonic()}
+        await self.async_refresh()
+
+    async def async_refresh_open_state(self, lock_id: int) -> None:
+        """Make one lock's open state due now and poll.
+
+        Other categories keep their schedules, so this costs one API call.
+        """
+        self._last_run.pop(f"state:{lock_id}", None)
+        await self.async_refresh()
+
+    def set_open_state(self, lock_id: int, state: int) -> None:
+        """Record the state a successful command should have produced.
+
+        Used until the next open-state poll confirms or corrects it.
+        """
+        cache = self._cache.get(lock_id)
+        if cache is None:
+            return
+        cache["open_state"] = state
+        self.async_set_updated_data(dict(self._cache))
 
     # ── Scheduling helpers ──────────────────────────────────────────────────
 

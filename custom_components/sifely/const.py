@@ -34,6 +34,9 @@ RECORD_INTERVAL = 7200        # activity records per lock: every 2 h
 PASSCODE_INTERVAL = 21600     # passcode list per lock: every 6 h
 STATE_INTERVAL = 1800         # open state per lock (gateway locks only): every 30 min
 
+# Minimum seconds between two presses of the Refresh now button
+MANUAL_REFRESH_COOLDOWN = 60
+
 # Monthly API call quota of the Developer plan. Used when the API does not
 # send an X-RateLimit-Limit header.
 DEFAULT_CALL_QUOTA = 10000
