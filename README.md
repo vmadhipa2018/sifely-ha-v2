@@ -13,6 +13,7 @@ Version 2 replaces the legacy client ID and password login, which Sifely closed 
 - Passcode count, names, and validity dates (codes are never stored or shown)
 - Read-only lock settings: auto-lock time, sound volume, passage mode, firmware version
 - `sifely_activity` event for each new lock event, for use in automations
+- **Refresh now** button that fetches all lock data immediately (limited to one press per 60 seconds)
 
 **Requires a Sifely gateway**
 
@@ -82,6 +83,10 @@ Updates run on separate schedules to stay within the Developer plan's 10,000-cal
 | Lock state (gateway only) | 30 minutes |
 
 For three locks, this is about 3,240 calls per month. Failed calls also count toward the quota.
+
+After a lock or unlock command from Home Assistant, the lock shows the new state right away. Its real state is then read from the gateway 5 seconds later (one call). After an unlock, it is read once more when auto-lock should have run (the auto-lock time plus 10 seconds), so the entity returns to locked without waiting for the next 30-minute poll.
+
+Pressing **Refresh now** costs one lock-list call plus detail, records, and passcodes for each lock, and lock state for each gateway lock: about 13 calls for three locks.
 
 ## Security
 

@@ -12,7 +12,7 @@ from .api import SifelyClient
 from .const import CONF_API_KEY, DOMAIN
 from .coordinator import SifelyCoordinator
 
-PLATFORMS: list[Platform] = [Platform.LOCK, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.LOCK, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
