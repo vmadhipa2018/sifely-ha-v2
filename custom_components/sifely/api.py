@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from typing import Any
@@ -89,7 +88,7 @@ class SifelyClient:
                 status = resp.status
                 text = await resp.text()
                 self._read_quota_headers(resp.headers)
-        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        except (TimeoutError, aiohttp.ClientError) as err:
             raise SifelyConnectionError(f"Network error: {err}") from err
 
         if status < 400 or status >= 500:
